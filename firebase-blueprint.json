@@ -1,0 +1,184 @@
+{
+  "entities": {
+    "UserFinanceSettings": {
+      "title": "UserFinanceSettings",
+      "description": "Global user preferences for USD exchange rate, default incomes, and active couple link.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "usdRate": { "type": "number" },
+        "usdRateUpdatedAt": { "type": "string", "maxLength": 40 },
+        "defaultIncome15": { "type": "number" },
+        "defaultIncome30": { "type": "number" },
+        "activeCoupleId": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "usdRate", "usdRateUpdatedAt", "defaultIncome15", "defaultIncome30", "activeCoupleId", "updatedAt"]
+    },
+    "PaymentTemplate": {
+      "title": "PaymentTemplate",
+      "description": "Recurring or one-time payment service.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["DOP", "USD"] },
+        "day": { "type": "number" },
+        "category": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "isVariable": { "type": "boolean" },
+        "autoDebit": { "type": "boolean" },
+        "fixedQuincena": { "type": "string", "enum": ["auto", "15", "30"] },
+        "kind": { "type": "string", "enum": ["recurring", "once"] },
+        "monthKey": { "type": "string", "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "amount", "currency", "day", "category", "isVariable", "autoDebit", "fixedQuincena", "kind", "monthKey", "createdAt", "updatedAt"]
+    },
+    "MonthBudget": {
+      "title": "MonthBudget",
+      "description": "Monthly net incomes (Partner 1 & Partner 2) and current balance for YYYY-MM.",
+      "type": "object",
+      "properties": {
+        "monthKey": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^[0-9]{4}-[0-9]{2}$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "income15": { "type": "number" },
+        "income30": { "type": "number" },
+        "income15P2": { "type": "number" },
+        "income30P2": { "type": "number" },
+        "currentBalance": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["monthKey", "ownerId", "income15", "income30", "income15P2", "income30P2", "currentBalance", "updatedAt"]
+    },
+    "MonthlyPaymentState": {
+      "title": "MonthlyPaymentState",
+      "description": "Per-month execution status, partial abonos, partner split, USD locks, and month-only overrides.",
+      "type": "object",
+      "properties": {
+        "monthKey": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^[0-9]{4}-[0-9]{2}$" },
+        "paymentId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "paid": { "type": "boolean" },
+        "paidAmount": { "type": "number" },
+        "partner1PaidAmount": { "type": "number" },
+        "partner2PaidAmount": { "type": "number" },
+        "lastPaidBy": { "type": "string", "maxLength": 60 },
+        "paidAt": { "type": "string", "maxLength": 40 },
+        "hasActualAmount": { "type": "boolean" },
+        "actualAmount": { "type": "number" },
+        "hasUsdPaidDetails": { "type": "boolean" },
+        "confirmedUsdAmount": { "type": "number" },
+        "confirmedUsdRate": { "type": "number" },
+        "confirmedDopAmount": { "type": "number" },
+        "overrideDay": { "type": "number" },
+        "overrideQuincena": { "type": "string", "enum": ["inherit", "15", "30"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["monthKey", "paymentId", "ownerId", "paid", "paidAmount", "partner1PaidAmount", "partner2PaidAmount", "lastPaidBy", "paidAt", "hasActualAmount", "actualAmount", "hasUsdPaidDetails", "confirmedUsdAmount", "confirmedUsdRate", "confirmedDopAmount", "overrideDay", "overrideQuincena", "updatedAt"]
+    },
+    "LoanRecord": {
+      "title": "LoanRecord",
+      "description": "Personal or couple loan with total principal and installment metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "lender": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "totalAmount": { "type": "number" },
+        "installmentAmount": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "lender", "totalAmount", "installmentAmount", "notes", "createdAt", "updatedAt"]
+    },
+    "LoanPaymentRecord": {
+      "title": "LoanPaymentRecord",
+      "description": "Individual loan installment payment with date, note, and voucher flag.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "loanId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "amount": { "type": "number" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "note": { "type": "string", "maxLength": 200 },
+        "paidBy": { "type": "string", "maxLength": 60 },
+        "hasVoucher": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "loanId", "amount", "date", "note", "paidBy", "hasVoucher", "createdAt", "updatedAt"]
+    },
+    "LoanVoucherRecord": {
+      "title": "LoanVoucherRecord",
+      "description": "Compressed receipt image for a loan payment.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "loanPaymentId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "maxLength": 120 },
+        "dataUrl": { "type": "string", "maxLength": 350000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "loanPaymentId", "fileName", "dataUrl", "updatedAt"]
+    },
+    "CoupleWorkspace": {
+      "title": "CoupleWorkspace",
+      "description": "Shared 2-person finance workspace across Android and iPhone.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "inviteCode": { "type": "string", "minLength": 4, "maxLength": 12, "pattern": "^[A-Z0-9\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "memberUids": { "type": "array", "description": "Max 2 member UIDs." },
+        "partner1Name": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "partner2Name": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "theme": { "type": "string", "enum": ["house", "pet"] },
+        "usdRate": { "type": "number" },
+        "usdRateUpdatedAt": { "type": "string", "maxLength": 40 },
+        "defaultIncome15P1": { "type": "number" },
+        "defaultIncome30P1": { "type": "number" },
+        "defaultIncome15P2": { "type": "number" },
+        "defaultIncome30P2": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "inviteCode", "ownerUid", "memberUids", "partner1Name", "partner2Name", "theme", "usdRate", "usdRateUpdatedAt", "defaultIncome15P1", "defaultIncome30P1", "defaultIncome15P2", "defaultIncome30P2", "createdAt", "updatedAt"]
+    },
+    "CoupleInvite": {
+      "title": "CoupleInvite",
+      "description": "Lookup index from short invite code to coupleId.",
+      "type": "object",
+      "properties": {
+        "inviteCode": { "type": "string", "minLength": 4, "maxLength": 12, "pattern": "^[A-Z0-9\\-]+$" },
+        "coupleId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["inviteCode", "coupleId", "ownerUid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserFinanceSettings" }, "description": "Individual user settings." },
+    "/users/{userId}/payments/{paymentId}": { "schema": { "$ref": "#/entities/PaymentTemplate" }, "description": "Individual payments." },
+    "/users/{userId}/months/{monthKey}": { "schema": { "$ref": "#/entities/MonthBudget" }, "description": "Individual monthly budgets." },
+    "/users/{userId}/paymentStates/{stateId}": { "schema": { "$ref": "#/entities/MonthlyPaymentState" }, "description": "Individual payment states and abonos." },
+    "/users/{userId}/loans/{loanId}": { "schema": { "$ref": "#/entities/LoanRecord" }, "description": "Individual loans." },
+    "/users/{userId}/loanPayments/{loanPaymentId}": { "schema": { "$ref": "#/entities/LoanPaymentRecord" }, "description": "Individual loan payment history." },
+    "/users/{userId}/loanVouchers/{voucherId}": { "schema": { "$ref": "#/entities/LoanVoucherRecord" }, "description": "Individual loan receipt images." },
+    "/coupleInvites/{inviteCode}": { "schema": { "$ref": "#/entities/CoupleInvite" }, "description": "Invite code lookup for joining a couple." },
+    "/couples/{coupleId}": { "schema": { "$ref": "#/entities/CoupleWorkspace" }, "description": "Shared 2-person couple workspace." },
+    "/couples/{coupleId}/payments/{paymentId}": { "schema": { "$ref": "#/entities/PaymentTemplate" }, "description": "Couple shared payments." },
+    "/couples/{coupleId}/months/{monthKey}": { "schema": { "$ref": "#/entities/MonthBudget" }, "description": "Couple monthly incomes & balance." },
+    "/couples/{coupleId}/paymentStates/{stateId}": { "schema": { "$ref": "#/entities/MonthlyPaymentState" }, "description": "Couple payment states & partner contributions." },
+    "/couples/{coupleId}/loans/{loanId}": { "schema": { "$ref": "#/entities/LoanRecord" }, "description": "Couple shared loans." },
+    "/couples/{coupleId}/loanPayments/{loanPaymentId}": { "schema": { "$ref": "#/entities/LoanPaymentRecord" }, "description": "Couple loan payments." },
+    "/couples/{coupleId}/loanVouchers/{voucherId}": { "schema": { "$ref": "#/entities/LoanVoucherRecord" }, "description": "Couple loan vouchers." }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Mis Finanzas Quincenales",
+  "description": "Organizador personal de finanzas quincenales (días 15 y 30) en pesos dominicanos y dólares con calendario y sincronización.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

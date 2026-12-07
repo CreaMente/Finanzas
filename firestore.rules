@@ -1,0 +1,582 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidMonthKey(key) {
+      return key is string && key.size() == 7 && key.matches('^[0-9]{4}-[0-9]{2}$');
+    }
+
+    function isValidDateKey(key) {
+      return key is string && key.size() == 10 && key.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidInviteCode(code) {
+      return code is string && code.size() >= 4 && code.size() <= 12 && code.matches('^[A-Z0-9\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isCoupleMember(coupleId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/couples/$(coupleId)) &&
+        request.auth.uid in get(/databases/$(database)/documents/couples/$(coupleId)).data.memberUids;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserSettings(data, userId) {
+      return data.keys().hasAll([
+        'uid',
+        'usdRate',
+        'usdRateUpdatedAt',
+        'defaultIncome15',
+        'defaultIncome30',
+        'activeCoupleId',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid',
+        'usdRate',
+        'usdRateUpdatedAt',
+        'defaultIncome15',
+        'defaultIncome30',
+        'activeCoupleId',
+        'updatedAt'
+      ]) &&
+      data.uid is string && data.uid == userId &&
+      data.usdRate is number && data.usdRate > 0 && data.usdRate <= 1000 &&
+      data.usdRateUpdatedAt is string && data.usdRateUpdatedAt.size() <= 40 &&
+      data.defaultIncome15 is number && data.defaultIncome15 >= 0 && data.defaultIncome15 <= 100000000 &&
+      data.defaultIncome30 is number && data.defaultIncome30 >= 0 && data.defaultIncome30 <= 100000000 &&
+      data.activeCoupleId is string && data.activeCoupleId.size() <= 64 &&
+      data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidPayment(data, scopeId, paymentId) {
+      return data.keys().hasAll([
+        'id',
+        'ownerId',
+        'name',
+        'amount',
+        'currency',
+        'day',
+        'category',
+        'isVariable',
+        'autoDebit',
+        'fixedQuincena',
+        'kind',
+        'monthKey',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'ownerId',
+        'name',
+        'amount',
+        'currency',
+        'day',
+        'category',
+        'isVariable',
+        'autoDebit',
+        'fixedQuincena',
+        'kind',
+        'monthKey',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.id is string && data.id == paymentId && data.id.size() <= 64 &&
+      data.ownerId is string && data.ownerId == scopeId &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+      data.amount is number && data.amount >= 0 && data.amount <= 10000000 &&
+      data.currency in ['DOP', 'USD'] &&
+      data.day is int && data.day >= 1 && data.day <= 31 &&
+      data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+      data.isVariable is bool &&
+      data.autoDebit is bool &&
+      data.fixedQuincena in ['auto', '15', '30'] &&
+      data.kind in ['recurring', 'once'] &&
+      data.monthKey is string && data.monthKey.size() <= 10 &&
+      (data.kind == 'recurring' ? data.monthKey == '' : isValidMonthKey(data.monthKey)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidMonthBudget(data, scopeId, monthKey) {
+      return data.keys().hasAll([
+        'monthKey',
+        'ownerId',
+        'income15',
+        'income30',
+        'income15P2',
+        'income30P2',
+        'currentBalance',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'monthKey',
+        'ownerId',
+        'income15',
+        'income30',
+        'income15P2',
+        'income30P2',
+        'currentBalance',
+        'updatedAt'
+      ]) &&
+      data.monthKey is string && data.monthKey == monthKey && isValidMonthKey(data.monthKey) &&
+      data.ownerId is string && data.ownerId == scopeId &&
+      data.income15 is number && data.income15 >= 0 && data.income15 <= 100000000 &&
+      data.income30 is number && data.income30 >= 0 && data.income30 <= 100000000 &&
+      data.income15P2 is number && data.income15P2 >= 0 && data.income15P2 <= 100000000 &&
+      data.income30P2 is number && data.income30P2 >= 0 && data.income30P2 <= 100000000 &&
+      data.currentBalance is number && data.currentBalance >= -100000000 && data.currentBalance <= 100000000 &&
+      data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidPaymentState(data, scopeId, stateId) {
+      return data.keys().hasAll([
+        'monthKey',
+        'paymentId',
+        'ownerId',
+        'paid',
+        'paidAmount',
+        'partner1PaidAmount',
+        'partner2PaidAmount',
+        'lastPaidBy',
+        'paidAt',
+        'hasActualAmount',
+        'actualAmount',
+        'hasUsdPaidDetails',
+        'confirmedUsdAmount',
+        'confirmedUsdRate',
+        'confirmedDopAmount',
+        'overrideDay',
+        'overrideQuincena',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'monthKey',
+        'paymentId',
+        'ownerId',
+        'paid',
+        'paidAmount',
+        'partner1PaidAmount',
+        'partner2PaidAmount',
+        'lastPaidBy',
+        'paidAt',
+        'hasActualAmount',
+        'actualAmount',
+        'hasUsdPaidDetails',
+        'confirmedUsdAmount',
+        'confirmedUsdRate',
+        'confirmedDopAmount',
+        'overrideDay',
+        'overrideQuincena',
+        'updatedAt'
+      ]) &&
+      isValidMonthKey(data.monthKey) &&
+      isValidId(data.paymentId) && data.paymentId.size() <= 64 &&
+      stateId == (data.monthKey + '__' + data.paymentId) &&
+      data.ownerId is string && data.ownerId == scopeId &&
+      data.paid is bool &&
+      data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= 100000000 &&
+      data.partner1PaidAmount is number && data.partner1PaidAmount >= 0 && data.partner1PaidAmount <= 100000000 &&
+      data.partner2PaidAmount is number && data.partner2PaidAmount >= 0 && data.partner2PaidAmount <= 100000000 &&
+      data.lastPaidBy is string && data.lastPaidBy.size() <= 60 &&
+      data.paidAt is string && data.paidAt.size() <= 40 &&
+      data.hasActualAmount is bool &&
+      data.actualAmount is number && data.actualAmount >= 0 && data.actualAmount <= 10000000 &&
+      data.hasUsdPaidDetails is bool &&
+      data.confirmedUsdAmount is number && data.confirmedUsdAmount >= 0 && data.confirmedUsdAmount <= 10000000 &&
+      data.confirmedUsdRate is number && data.confirmedUsdRate >= 0 && data.confirmedUsdRate <= 1000 &&
+      data.confirmedDopAmount is number && data.confirmedDopAmount >= 0 && data.confirmedDopAmount <= 100000000 &&
+      data.overrideDay is int && data.overrideDay >= 0 && data.overrideDay <= 31 &&
+      data.overrideQuincena in ['inherit', '15', '30'] &&
+      data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidLoan(data, scopeId, loanId) {
+      return data.keys().hasAll([
+        'id',
+        'ownerId',
+        'name',
+        'lender',
+        'totalAmount',
+        'installmentAmount',
+        'notes',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'ownerId',
+        'name',
+        'lender',
+        'totalAmount',
+        'installmentAmount',
+        'notes',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.id is string && data.id == loanId && data.id.size() <= 64 &&
+      data.ownerId is string && data.ownerId == scopeId &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+      data.lender is string && data.lender.size() >= 1 && data.lender.size() <= 80 &&
+      data.totalAmount is number && data.totalAmount > 0 && data.totalAmount <= 1000000000 &&
+      data.installmentAmount is number && data.installmentAmount >= 0 && data.installmentAmount <= 100000000 &&
+      data.notes is string && data.notes.size() <= 300 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidLoanPayment(data, scopeId, paymentId) {
+      return data.keys().hasAll([
+        'id',
+        'ownerId',
+        'loanId',
+        'amount',
+        'date',
+        'note',
+        'paidBy',
+        'hasVoucher',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'ownerId',
+        'loanId',
+        'amount',
+        'date',
+        'note',
+        'paidBy',
+        'hasVoucher',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.id is string && data.id == paymentId && data.id.size() <= 64 &&
+      data.ownerId is string && data.ownerId == scopeId &&
+      isValidId(data.loanId) && data.loanId.size() <= 64 &&
+      data.amount is number && data.amount > 0 && data.amount <= 100000000 &&
+      isValidDateKey(data.date) &&
+      data.note is string && data.note.size() <= 200 &&
+      data.paidBy is string && data.paidBy.size() <= 60 &&
+      data.hasVoucher is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidLoanVoucher(data, scopeId, voucherId) {
+      return data.keys().hasAll([
+        'id',
+        'ownerId',
+        'loanPaymentId',
+        'fileName',
+        'dataUrl',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'ownerId',
+        'loanPaymentId',
+        'fileName',
+        'dataUrl',
+        'updatedAt'
+      ]) &&
+      data.id is string && data.id == voucherId && data.id.size() <= 64 &&
+      data.ownerId is string && data.ownerId == scopeId &&
+      data.loanPaymentId is string && data.loanPaymentId == voucherId &&
+      data.fileName is string && data.fileName.size() <= 120 &&
+      data.dataUrl is string && data.dataUrl.size() >= 10 && data.dataUrl.size() <= 350000 &&
+      data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidCouple(data, coupleId) {
+      return data.keys().hasAll([
+        'id',
+        'inviteCode',
+        'ownerUid',
+        'memberUids',
+        'partner1Name',
+        'partner2Name',
+        'theme',
+        'usdRate',
+        'usdRateUpdatedAt',
+        'defaultIncome15P1',
+        'defaultIncome30P1',
+        'defaultIncome15P2',
+        'defaultIncome30P2',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'inviteCode',
+        'ownerUid',
+        'memberUids',
+        'partner1Name',
+        'partner2Name',
+        'theme',
+        'usdRate',
+        'usdRateUpdatedAt',
+        'defaultIncome15P1',
+        'defaultIncome30P1',
+        'defaultIncome15P2',
+        'defaultIncome30P2',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.id is string && data.id == coupleId && data.id.size() <= 64 &&
+      isValidInviteCode(data.inviteCode) &&
+      data.ownerUid is string && isValidId(data.ownerUid) &&
+      data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 2 &&
+      data.memberUids[0] is string &&
+      (data.memberUids.size() == 1 || data.memberUids[1] is string) &&
+      data.partner1Name is string && data.partner1Name.size() >= 1 && data.partner1Name.size() <= 40 &&
+      data.partner2Name is string && data.partner2Name.size() >= 1 && data.partner2Name.size() <= 40 &&
+      data.theme in ['house', 'pet'] &&
+      data.usdRate is number && data.usdRate > 0 && data.usdRate <= 1000 &&
+      data.usdRateUpdatedAt is string && data.usdRateUpdatedAt.size() <= 40 &&
+      data.defaultIncome15P1 is number && data.defaultIncome15P1 >= 0 && data.defaultIncome15P1 <= 100000000 &&
+      data.defaultIncome30P1 is number && data.defaultIncome30P1 >= 0 && data.defaultIncome30P1 <= 100000000 &&
+      data.defaultIncome15P2 is number && data.defaultIncome15P2 >= 0 && data.defaultIncome15P2 <= 100000000 &&
+      data.defaultIncome30P2 is number && data.defaultIncome30P2 >= 0 && data.defaultIncome30P2 <= 100000000 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    // Individual User Workspace
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) && isOwner(userId) && isValidUserSettings(incoming(), userId);
+      allow update: if isValidId(userId) && isOwner(userId) && isValidUserSettings(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'usdRate', 'usdRateUpdatedAt', 'defaultIncome15', 'defaultIncome30', 'activeCoupleId', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /payments/{paymentId} {
+        allow get: if isValidId(userId) && isValidId(paymentId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(paymentId) && isOwner(userId) &&
+          isValidPayment(incoming(), userId, paymentId) && incoming().createdAt == request.time;
+        allow update: if isValidId(userId) && isValidId(paymentId) && isOwner(userId) &&
+          isValidPayment(incoming(), userId, paymentId) &&
+          incoming().id == existing().id && incoming().ownerId == existing().ownerId && incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'amount', 'currency', 'day', 'category', 'isVariable', 'autoDebit', 'fixedQuincena', 'kind', 'monthKey', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(paymentId) && isOwner(userId);
+      }
+
+      match /months/{monthKey} {
+        allow get: if isValidId(userId) && isValidMonthKey(monthKey) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidMonthKey(monthKey) && isOwner(userId) &&
+          isValidMonthBudget(incoming(), userId, monthKey);
+        allow update: if isValidId(userId) && isValidMonthKey(monthKey) && isOwner(userId) &&
+          isValidMonthBudget(incoming(), userId, monthKey) &&
+          incoming().monthKey == existing().monthKey && incoming().ownerId == existing().ownerId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['income15', 'income30', 'income15P2', 'income30P2', 'currentBalance', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidMonthKey(monthKey) && isOwner(userId);
+      }
+
+      match /paymentStates/{stateId} {
+        allow get: if isValidId(userId) && isValidId(stateId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(stateId) && isOwner(userId) &&
+          isValidPaymentState(incoming(), userId, stateId);
+        allow update: if isValidId(userId) && isValidId(stateId) && isOwner(userId) &&
+          isValidPaymentState(incoming(), userId, stateId) &&
+          incoming().monthKey == existing().monthKey && incoming().paymentId == existing().paymentId && incoming().ownerId == existing().ownerId &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'paid', 'paidAmount', 'partner1PaidAmount', 'partner2PaidAmount', 'lastPaidBy', 'paidAt',
+            'hasActualAmount', 'actualAmount', 'hasUsdPaidDetails', 'confirmedUsdAmount', 'confirmedUsdRate',
+            'confirmedDopAmount', 'overrideDay', 'overrideQuincena', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(stateId) && isOwner(userId);
+      }
+
+      match /loans/{loanId} {
+        allow get: if isValidId(userId) && isValidId(loanId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(loanId) && isOwner(userId) &&
+          isValidLoan(incoming(), userId, loanId) && incoming().createdAt == request.time;
+        allow update: if isValidId(userId) && isValidId(loanId) && isOwner(userId) &&
+          isValidLoan(incoming(), userId, loanId) &&
+          incoming().id == existing().id && incoming().ownerId == existing().ownerId && incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'lender', 'totalAmount', 'installmentAmount', 'notes', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(loanId) && isOwner(userId);
+      }
+
+      match /loanPayments/{loanPaymentId} {
+        allow get: if isValidId(userId) && isValidId(loanPaymentId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(loanPaymentId) && isOwner(userId) &&
+          isValidLoanPayment(incoming(), userId, loanPaymentId) && incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId)/loans/$(incoming().loanId));
+        allow update: if isValidId(userId) && isValidId(loanPaymentId) && isOwner(userId) &&
+          isValidLoanPayment(incoming(), userId, loanPaymentId) &&
+          incoming().id == existing().id && incoming().ownerId == existing().ownerId &&
+          incoming().loanId == existing().loanId && incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['amount', 'date', 'note', 'paidBy', 'hasVoucher', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(loanPaymentId) && isOwner(userId);
+      }
+
+      match /loanVouchers/{voucherId} {
+        allow get: if isValidId(userId) && isValidId(voucherId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create, update: if isValidId(userId) && isValidId(voucherId) && isOwner(userId) &&
+          isValidLoanVoucher(incoming(), userId, voucherId);
+        allow delete: if isValidId(userId) && isValidId(voucherId) && isOwner(userId);
+      }
+    }
+
+    // Invite Code Lookup
+    match /coupleInvites/{inviteCode} {
+      allow get: if isSignedIn() && isValidInviteCode(inviteCode);
+      allow list: if false;
+      allow create: if isSignedIn() && isValidInviteCode(inviteCode) &&
+        incoming().keys().hasAll(['inviteCode', 'coupleId', 'ownerUid', 'createdAt']) &&
+        incoming().keys().hasOnly(['inviteCode', 'coupleId', 'ownerUid', 'createdAt']) &&
+        incoming().inviteCode == inviteCode &&
+        isValidId(incoming().coupleId) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isSignedIn() && existing().ownerUid == request.auth.uid;
+    }
+
+    // Shared Couple Workspace (Max 2 members)
+    match /couples/{coupleId} {
+      allow get: if isValidId(coupleId) && isSignedIn() && request.auth.uid in existing().memberUids;
+      allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+      allow create: if isValidId(coupleId) && isSignedIn() && isValidCouple(incoming(), coupleId) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().memberUids.size() == 1 &&
+        incoming().memberUids[0] == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(coupleId) && isSignedIn() && isValidCouple(incoming(), coupleId) &&
+        incoming().id == existing().id &&
+        incoming().inviteCode == existing().inviteCode &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // Existing member updating settings
+          (request.auth.uid in existing().memberUids &&
+            incoming().memberUids == existing().memberUids &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'partner1Name', 'partner2Name', 'theme', 'usdRate', 'usdRateUpdatedAt',
+              'defaultIncome15P1', 'defaultIncome30P1', 'defaultIncome15P2', 'defaultIncome30P2', 'updatedAt'
+            ])) ||
+          // Second person joining with invite code
+          (existing().memberUids.size() == 1 &&
+            !(request.auth.uid in existing().memberUids) &&
+            incoming().memberUids.size() == 2 &&
+            existing().memberUids[0] in incoming().memberUids &&
+            request.auth.uid in incoming().memberUids &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'partner2Name', 'updatedAt']))
+        );
+      allow delete: if isValidId(coupleId) && isSignedIn() && existing().ownerUid == request.auth.uid;
+
+      match /payments/{paymentId} {
+        allow get: if isValidId(coupleId) && isValidId(paymentId) && isCoupleMember(coupleId);
+        allow list: if isValidId(coupleId) && isCoupleMember(coupleId) && existing().ownerId == coupleId;
+        allow create: if isValidId(coupleId) && isValidId(paymentId) && isCoupleMember(coupleId) &&
+          isValidPayment(incoming(), coupleId, paymentId) && incoming().createdAt == request.time;
+        allow update: if isValidId(coupleId) && isValidId(paymentId) && isCoupleMember(coupleId) &&
+          isValidPayment(incoming(), coupleId, paymentId) &&
+          incoming().id == existing().id && incoming().ownerId == existing().ownerId && incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'amount', 'currency', 'day', 'category', 'isVariable', 'autoDebit', 'fixedQuincena', 'kind', 'monthKey', 'updatedAt'
+          ]);
+        allow delete: if isValidId(coupleId) && isValidId(paymentId) && isCoupleMember(coupleId);
+      }
+
+      match /months/{monthKey} {
+        allow get: if isValidId(coupleId) && isValidMonthKey(monthKey) && isCoupleMember(coupleId);
+        allow list: if isValidId(coupleId) && isCoupleMember(coupleId) && existing().ownerId == coupleId;
+        allow create: if isValidId(coupleId) && isValidMonthKey(monthKey) && isCoupleMember(coupleId) &&
+          isValidMonthBudget(incoming(), coupleId, monthKey);
+        allow update: if isValidId(coupleId) && isValidMonthKey(monthKey) && isCoupleMember(coupleId) &&
+          isValidMonthBudget(incoming(), coupleId, monthKey) &&
+          incoming().monthKey == existing().monthKey && incoming().ownerId == existing().ownerId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['income15', 'income30', 'income15P2', 'income30P2', 'currentBalance', 'updatedAt']);
+        allow delete: if isValidId(coupleId) && isValidMonthKey(monthKey) && isCoupleMember(coupleId);
+      }
+
+      match /paymentStates/{stateId} {
+        allow get: if isValidId(coupleId) && isValidId(stateId) && isCoupleMember(coupleId);
+        allow list: if isValidId(coupleId) && isCoupleMember(coupleId) && existing().ownerId == coupleId;
+        allow create: if isValidId(coupleId) && isValidId(stateId) && isCoupleMember(coupleId) &&
+          isValidPaymentState(incoming(), coupleId, stateId);
+        allow update: if isValidId(coupleId) && isValidId(stateId) && isCoupleMember(coupleId) &&
+          isValidPaymentState(incoming(), coupleId, stateId) &&
+          incoming().monthKey == existing().monthKey && incoming().paymentId == existing().paymentId && incoming().ownerId == existing().ownerId &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'paid', 'paidAmount', 'partner1PaidAmount', 'partner2PaidAmount', 'lastPaidBy', 'paidAt',
+            'hasActualAmount', 'actualAmount', 'hasUsdPaidDetails', 'confirmedUsdAmount', 'confirmedUsdRate',
+            'confirmedDopAmount', 'overrideDay', 'overrideQuincena', 'updatedAt'
+          ]);
+        allow delete: if isValidId(coupleId) && isValidId(stateId) && isCoupleMember(coupleId);
+      }
+
+      match /loans/{loanId} {
+        allow get: if isValidId(coupleId) && isValidId(loanId) && isCoupleMember(coupleId);
+        allow list: if isValidId(coupleId) && isCoupleMember(coupleId) && existing().ownerId == coupleId;
+        allow create: if isValidId(coupleId) && isValidId(loanId) && isCoupleMember(coupleId) &&
+          isValidLoan(incoming(), coupleId, loanId) && incoming().createdAt == request.time;
+        allow update: if isValidId(coupleId) && isValidId(loanId) && isCoupleMember(coupleId) &&
+          isValidLoan(incoming(), coupleId, loanId) &&
+          incoming().id == existing().id && incoming().ownerId == existing().ownerId && incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'lender', 'totalAmount', 'installmentAmount', 'notes', 'updatedAt']);
+        allow delete: if isValidId(coupleId) && isValidId(loanId) && isCoupleMember(coupleId);
+      }
+
+      match /loanPayments/{loanPaymentId} {
+        allow get: if isValidId(coupleId) && isValidId(loanPaymentId) && isCoupleMember(coupleId);
+        allow list: if isValidId(coupleId) && isCoupleMember(coupleId) && existing().ownerId == coupleId;
+        allow create: if isValidId(coupleId) && isValidId(loanPaymentId) && isCoupleMember(coupleId) &&
+          isValidLoanPayment(incoming(), coupleId, loanPaymentId) && incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/couples/$(coupleId)/loans/$(incoming().loanId));
+        allow update: if isValidId(coupleId) && isValidId(loanPaymentId) && isCoupleMember(coupleId) &&
+          isValidLoanPayment(incoming(), coupleId, loanPaymentId) &&
+          incoming().id == existing().id && incoming().ownerId == existing().ownerId &&
+          incoming().loanId == existing().loanId && incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['amount', 'date', 'note', 'paidBy', 'hasVoucher', 'updatedAt']);
+        allow delete: if isValidId(coupleId) && isValidId(loanPaymentId) && isCoupleMember(coupleId);
+      }
+
+      match /loanVouchers/{voucherId} {
+        allow get: if isValidId(coupleId) && isValidId(voucherId) && isCoupleMember(coupleId);
+        allow list: if isValidId(coupleId) && isCoupleMember(coupleId) && existing().ownerId == coupleId;
+        allow create, update: if isValidId(coupleId) && isValidId(voucherId) && isCoupleMember(coupleId) &&
+          isValidLoanVoucher(incoming(), coupleId, voucherId);
+        allow delete: if isValidId(coupleId) && isValidId(voucherId) && isCoupleMember(coupleId);
+      }
+    }
+  }
+}
